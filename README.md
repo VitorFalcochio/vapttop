@@ -1,36 +1,89 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Vapt Market MVP (Marketplace estilo Mercado Livre)
 
-## Getting Started
+MVP full-stack em **Next.js App Router + TypeScript** com foco em lojas, catálogo, carrinho, pedidos, pagamento stub, ledger de comissão, reviews, reputação, painel seller e admin.
 
-First, run the development server:
+## Stack
+- Next.js (App Router) + TypeScript
+- Tailwind CSS + componentes no padrão shadcn/ui (`components.json` + `src/components/ui`)
+- PostgreSQL + Prisma
+- Zod para validação
+- Auth.js (NextAuth) com Credentials + roles (`BUYER`, `SELLER`, `ADMIN`)
+- Seed de dados
+- ESLint + Prettier
+- Vitest (testes unitários de regras)
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## 1) Como rodar
+1. Instale dependências:
+   ```bash
+   npm install
+   ```
+2. Suba o Postgres:
+   ```bash
+   docker compose up -d
+   ```
+3. Configure ambiente:
+   ```bash
+   copy .env.example .env
+   ```
+4. Rode migration:
+   ```bash
+   npx prisma migrate dev --name init
+   ```
+5. Rode seed:
+   ```bash
+   npx prisma db seed
+   ```
+6. Rode app:
+   ```bash
+   npm run dev
+   ```
+
+## 2) Variáveis de ambiente
+```env
+DATABASE_URL="postgresql://postgres:postgres@localhost:5432/vapt_marketplace?schema=public"
+NEXTAUTH_SECRET="change-this-secret"
+NEXTAUTH_URL="http://localhost:3000"
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## 3) Usuários seed (senha: `123456`)
+- Admin: `admin@vapt.local`
+- Sellers: `seller1@vapt.local`, `seller2@vapt.local`, `seller3@vapt.local`
+- Buyers: `buyer1@vapt.local` ... `buyer10@vapt.local`
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## 4) Rotas principais
+- Público: `/`, `/search`, `/c/[slug]`, `/p/[slug]`, `/store/[slug]`
+- Compra: `/cart`, `/checkout`, `/account/orders`
+- Seller: `/seller`
+- Admin: `/admin`
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## 5) O que é STUB no MVP
+- Pagamentos (`/api/payments/confirm`): confirmação simulada (marca `Payment=PAID` e `Order=PAID`).
+- Gateway fee / hold no ledger: criado como placeholder com valor 0.
+- Antifraude: não implementado (somente ponto de extensão).
+- Logística/frete/split real PSP: não implementado (fluxo preparado para integrar).
 
-## Learn More
+## 6) Testes
+```bash
+npm run test
+```
+Inclui regras unitárias para:
+- cálculo de comissão
+- cálculo de saldo ledger
+- cálculo de score seller
 
-To learn more about Next.js, take a look at the following resources:
+## 7) Arquitetura por domínio
+```
+src/modules/<module>/
+  domain/
+  application/
+  infra/
+  web/
+```
+Módulos: `auth`, `stores`, `catalog`, `cart`, `orders`, `payments`, `ledger`, `reviews`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## 8) Próximos passos sugeridos
+- Integrar PSP real por webhook (PIX/cartão/paypal)
+- Job de liquidação com janela de hold real
+- Busca full-text com Meilisearch/Elastic
+- Antifraude, chargeback e KYC seller
+- Painel admin com métricas e moderação avançada

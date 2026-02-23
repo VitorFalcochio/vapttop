@@ -1,0 +1,286 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  BUYER
+  SELLER
+  ADMIN
+}
+
+enum StoreStatus {
+  PENDING
+  APPROVED
+  SUSPENDED
+}
+
+enum OrderStatus {
+  CREATED
+  AWAITING_PAYMENT
+  PAID
+  CANCELLED
+}
+
+enum PaymentMethod {
+  PIX
+  CARD
+  PAYPAL
+  COD
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+}
+
+enum LedgerEntryType {
+  PLATFORM_FEE
+  SELLER_CREDIT
+  GATEWAY_FEE
+  HOLD
+}
+
+enum LedgerEntryStatus {
+  PENDING
+  AVAILABLE
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(BUYER)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  stores         Store[]
+  orders         Order[]
+  reviews        Review[]
+  accounts       Account[]
+  sessions       Session[]
+  authenticateds Authenticator[]
+}
+
+model Store {
+  id        String      @id @default(cuid())
+  ownerId   String
+  name      String
+  slug      String      @unique
+  cnpj      String
+  status    StoreStatus @default(PENDING)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  owner        User          @relation(fields: [ownerId], references: [id])
+  products     Product[]
+  orderItems   OrderItem[]
+  ledgerEntries LedgerEntry[]
+  reviews      Review[]
+
+  @@index([ownerId])
+  @@index([status])
+}
+
+model Category {
+  id              String             @id @default(cuid())
+  name            String
+  slug            String             @unique
+  products        Product[]
+  commissionRules CategoryCommission[]
+}
+
+model CategoryCommission {
+  id         String   @id @default(cuid())
+  categoryId String   @unique
+  rate       Decimal  @db.Decimal(5, 4)
+  createdAt  DateTime @default(now())
+
+  category Category @relation(fields: [categoryId], references: [id])
+}
+
+model Product {
+  id          String   @id @default(cuid())
+  storeId     String
+  categoryId  String
+  name        String
+  slug        String   @unique
+  description String
+  price       Decimal  @db.Decimal(10, 2)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  store      Store        @relation(fields: [storeId], references: [id])
+  category   Category     @relation(fields: [categoryId], references: [id])
+  images     ProductImage[]
+  inventory  Inventory?
+  orderItems OrderItem[]
+  reviews    Review[]
+
+  @@index([storeId])
+  @@index([categoryId])
+  @@index([active])
+}
+
+model ProductImage {
+  id        String  @id @default(cuid())
+  productId String
+  url       String
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+}
+
+model Inventory {
+  id        String @id @default(cuid())
+  productId String @unique
+  quantity  Int
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+}
+
+model Order {
+  id        String      @id @default(cuid())
+  buyerId   String
+  status    OrderStatus @default(CREATED)
+  total     Decimal     @db.Decimal(10, 2)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  buyer   User        @relation(fields: [buyerId], references: [id])
+  items   OrderItem[]
+  payment Payment?
+  reviews Review[]
+  ledgerEntries LedgerEntry[]
+
+  @@index([buyerId])
+  @@index([status])
+}
+
+model OrderItem {
+  id        String  @id @default(cuid())
+  orderId   String
+  productId String
+  storeId   String
+  quantity  Int
+  unitPrice Decimal @db.Decimal(10, 2)
+  subtotal  Decimal @db.Decimal(10, 2)
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+  store   Store   @relation(fields: [storeId], references: [id])
+
+  @@index([orderId])
+  @@index([storeId])
+}
+
+model Payment {
+  id          String        @id @default(cuid())
+  orderId      String       @unique
+  method       PaymentMethod
+  status       PaymentStatus @default(PENDING)
+  externalRef  String?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+model LedgerEntry {
+  id          String          @id @default(cuid())
+  storeId     String
+  orderId     String?
+  type        LedgerEntryType
+  amount      Decimal         @db.Decimal(10, 2)
+  status      LedgerEntryStatus @default(AVAILABLE)
+  createdAt   DateTime        @default(now())
+  description String
+
+  store Store  @relation(fields: [storeId], references: [id])
+  order Order? @relation(fields: [orderId], references: [id])
+
+  @@index([storeId])
+  @@index([orderId])
+  @@index([type])
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  orderId   String
+  productId String
+  storeId   String
+  buyerId   String
+  rating    Int
+  comment   String
+  createdAt DateTime @default(now())
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+  store   Store   @relation(fields: [storeId], references: [id])
+  buyer   User    @relation(fields: [buyerId], references: [id])
+
+  @@unique([orderId, productId, buyerId])
+  @@index([storeId])
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model Authenticator {
+  credentialID         String  @unique
+  userId               String
+  providerAccountId    String
+  credentialPublicKey  String
+  counter              Int
+  credentialDeviceType String
+  credentialBackedUp   Boolean
+  transports           String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, credentialID])
+}
+
